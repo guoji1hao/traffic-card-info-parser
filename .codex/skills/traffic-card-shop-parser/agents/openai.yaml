@@ -1,0 +1,4 @@
+interface:
+  display_name: "流量卡店铺解析"
+  short_description: "解析 lot-ml 号卡店铺商品并导出 Excel"
+  default_prompt: "解析这个号卡店铺链接，导出产品信息 Excel。"
