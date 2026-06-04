@@ -12,6 +12,16 @@
 
 ## Windows 使用
 
+推荐普通用户直接到 [Releases](https://github.com/guoji1hao/traffic-card-info-parser/releases) 下载 Windows 安装包：
+
+```text
+TrafficCardInfoParser-Windows-Setup-*.exe
+```
+
+安装后从开始菜单或桌面快捷方式启动即可。导出的 Excel 默认保存在桌面的 `TrafficCardExports` 文件夹。
+
+### 从源码运行
+
 优先双击：
 
 ```text
@@ -33,6 +43,22 @@ run_windows.log
 ```
 
 ## macOS 使用
+
+推荐普通用户直接到 [Releases](https://github.com/guoji1hao/traffic-card-info-parser/releases) 下载 macOS 安装包：
+
+```text
+TrafficCardInfoParser-macOS-*.pkg
+```
+
+安装后打开：
+
+```text
+/Applications/Traffic Card Info Parser/Run Traffic Card Info Parser.command
+```
+
+导出的 Excel 默认保存在桌面的 `TrafficCardExports` 文件夹。
+
+### 从源码运行
 
 第一次使用先在终端执行：
 

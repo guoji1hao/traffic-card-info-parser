@@ -27,6 +27,10 @@ def prompt_url() -> str:
 
 def default_output_path(shop_id: str) -> Path:
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if getattr(sys, "frozen", False):
+        desktop = Path.home() / "Desktop"
+        base_dir = desktop if desktop.exists() else Path.home()
+        return base_dir / "TrafficCardExports" / f"traffic_cards_{shop_id}_{stamp}.xlsx"
     return Path("output") / f"traffic_cards_{shop_id}_{stamp}.xlsx"
 
 
@@ -67,4 +71,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

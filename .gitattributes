@@ -2,5 +2,7 @@
 *.cmd text eol=crlf
 *.command text eol=lf
 *.py text eol=lf
+*.iss text eol=crlf
+*.yml text eol=lf
 *.md text eol=lf
 *.txt text eol=lf
