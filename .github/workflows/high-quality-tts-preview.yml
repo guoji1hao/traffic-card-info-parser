@@ -1,4 +1,4 @@
-name: High quality local TTS preview
+name: Playful dialogue local TTS
 
 on:
   pull_request:
@@ -14,19 +14,18 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
-      - name: Install local TTS runtime
+      - name: Install runtime
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --upgrade pip
           python -m pip install "piper-tts[zh]" g2pW numpy soundfile
 
-      - name: Download two local Mandarin neural voices
+      - name: Download Mandarin voices
         run: |
           mkdir -p models/chaowen models/xiaoya output
           wget -q -O models/chaowen/model.onnx 'https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx?download=true'
@@ -34,10 +33,10 @@ jobs:
           wget -q -O models/xiaoya/model.onnx 'https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/xiao_ya/medium/zh_CN-xiao_ya-medium.onnx?download=true'
           wget -q -O models/xiaoya/model.onnx.json 'https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/xiao_ya/medium/zh_CN-xiao_ya-medium.onnx.json?download=true'
 
-      - name: Synthesize and align first minute
+      - name: Build revised dialogue timeline
         shell: bash
         run: |
-          cat > /tmp/make_preview.py <<'PY'
+          cat > /tmp/make_dialogue.py <<'PY'
           from pathlib import Path
           import subprocess
           import numpy as np
@@ -46,28 +45,28 @@ jobs:
           SR = 44100
           TOTAL = 60.0
           OUT = Path('output'); OUT.mkdir(exist_ok=True)
-          TMP = Path('/tmp/tts-lines'); TMP.mkdir(exist_ok=True)
+          TMP = Path('/tmp/dialogue-lines'); TMP.mkdir(exist_ok=True)
 
           lines = [
-              (5.15, 8.55, '阿蓝', '城门开着。街上，没人。'),
-              (8.75, 12.55, '阿蓝', '你是在等我进去？'),
-              (12.95, 16.45, '团子', '来都来了。上来，喝杯茶吧。'),
-              (16.75, 20.55, '阿蓝', '嘴上很稳。可你的爪子，在抖。'),
-              (20.80, 22.25, '团子', '风大。'),
-              (22.65, 26.75, '阿蓝', '空城的可能，九成七。'),
-              (27.00, 31.20, '阿蓝', '但剩下那一点，我算不透。'),
-              (31.50, 36.15, '团子', '那你敢拿十万大军，赌我城里没人吗？'),
-              (36.40, 39.70, '团子', '你怕的不是埋伏。是输。'),
-              (40.25, 43.35, '阿蓝', '停止进城。全军，后撤。'),
-              (46.15, 50.80, '团子', '吓死猫了。爪子都弹麻了。'),
-              (52.05, 54.35, '阿蓝', '别装了。我还听着。'),
+              (5.15, 8.55, '阿蓝', '城门大开，街上没人。你这是空城，还是停业？'),
+              (8.75, 12.55, '阿蓝', '团子，别装了。我闻到套路了。'),
+              (12.95, 16.45, '团子', '来都来了。上来喝茶，顺便把兵停好。'),
+              (16.75, 20.55, '阿蓝', '嘴挺硬。可你的爪子，在抖。'),
+              (20.80, 22.25, '团子', '风大，不行啊？'),
+              (22.65, 26.75, '阿蓝', '空城概率，九成七。'),
+              (27.00, 31.20, '阿蓝', '可剩下那三分，专门坑聪明人。'),
+              (31.50, 36.15, '团子', '那你敢拿十万大军，赌自己不聪明吗？'),
+              (36.40, 39.70, '团子', '你怕的不是伏兵，是输给一只猫。'),
+              (40.25, 43.35, '阿蓝', '全军后撤。今天不跟猫赌。'),
+              (46.15, 50.80, '团子', '呼，再不走，我爪子都要弹冒烟了。'),
+              (52.05, 54.35, '阿蓝', '别松气，我还听着呢。'),
               (54.55, 56.80, '团子', '你不是撤了吗？'),
-              (57.00, 59.75, '阿蓝', '撤的是兵。监听，还在。'),
+              (57.00, 59.75, '阿蓝', '兵撤了。耳朵没撤。'),
           ]
 
           cfg = {
-              '阿蓝': dict(model='models/chaowen/model.onnx', config='models/chaowen/model.onnx.json', length='1.08', noise='0.52', noise_w='0.72', filt='highpass=f=75,lowpass=f=7600,equalizer=f=180:t=q:w=1.0:g=1.0,equalizer=f=2800:t=q:w=1.1:g=1.2,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=130,alimiter=limit=0.94'),
-              '团子': dict(model='models/xiaoya/model.onnx', config='models/xiaoya/model.onnx.json', length='0.96', noise='0.60', noise_w='0.78', filt='highpass=f=105,lowpass=f=8200,equalizer=f=260:t=q:w=1.0:g=-0.8,equalizer=f=3300:t=q:w=1.1:g=1.2,acompressor=threshold=-20dB:ratio=2.0:attack=8:release=120,alimiter=limit=0.94'),
+              '阿蓝': dict(model='models/chaowen/model.onnx', config='models/chaowen/model.onnx.json', length='1.04', noise='0.50', noise_w='0.70', filt='highpass=f=75,lowpass=f=7600,equalizer=f=180:t=q:w=1.0:g=1.0,equalizer=f=2800:t=q:w=1.1:g=1.4,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=130,alimiter=limit=0.94'),
+              '团子': dict(model='models/xiaoya/model.onnx', config='models/xiaoya/model.onnx.json', length='0.93', noise='0.60', noise_w='0.78', filt='highpass=f=105,lowpass=f=8200,equalizer=f=260:t=q:w=1.0:g=-0.8,equalizer=f=3300:t=q:w=1.1:g=1.5,acompressor=threshold=-20dB:ratio=2.0:attack=8:release=120,alimiter=limit=0.94'),
           }
 
           def run(cmd, text=None):
@@ -98,28 +97,27 @@ jobs:
               c = cfg[speaker]; raw = TMP/f'raw_{i:02d}.wav'; clean = TMP/f'clean_{i:02d}.wav'
               run(['piper','--model',c['model'],'--config',c['config'],'--output_file',str(raw),'--length_scale',c['length'],'--noise_scale',c['noise'],'--noise_w',c['noise_w']], text+'\n')
               run(['ffmpeg','-y','-hide_banner','-loglevel','error','-i',str(raw),'-af',c['filt'],'-ar',str(SR),'-ac','1',str(clean)])
-              y = fit(clean, end-start-0.18, i)
-              fade = min(int(.035*SR), len(y)//3)
+              y = fit(clean, end-start-0.16, i)
+              fade = min(int(.03*SR), len(y)//3)
               if fade:
                   y[:fade] *= np.linspace(0,1,fade,dtype=np.float32)
                   y[-fade:] *= np.linspace(1,0,fade,dtype=np.float32)
-              pos = int((start+.08)*SR); n = min(len(y), len(timeline)-pos)
+              pos = int((start+.06)*SR); n = min(len(y), len(timeline)-pos)
               timeline[pos:pos+n] += y[:n]
-              compact += [y, np.zeros(int(.32*SR), dtype=np.float32)]
+              compact += [y, np.zeros(int(.28*SR), dtype=np.float32)]
 
-          for name, audio in [('aligned_voice_60s', timeline), ('compact_voice_audition', np.concatenate(compact))]:
+          for name, audio in [('fun_dialogue_aligned_60s', timeline), ('fun_dialogue_compact', np.concatenate(compact))]:
               peak = float(np.max(np.abs(audio)))
               if peak > .93: audio *= .93/peak
               sf.write(OUT/f'{name}.wav', audio, SR, subtype='PCM_16')
           PY
-          python /tmp/make_preview.py
-          ffmpeg -y -hide_banner -loglevel error -i output/aligned_voice_60s.wav -codec:a libmp3lame -b:a 192k output/aligned_voice_60s.mp3
-          ffmpeg -y -hide_banner -loglevel error -i output/compact_voice_audition.wav -codec:a libmp3lame -b:a 192k output/compact_voice_audition.mp3
-          ls -lh output
+          python /tmp/make_dialogue.py
+          ffmpeg -y -hide_banner -loglevel error -i output/fun_dialogue_aligned_60s.wav -codec:a libmp3lame -b:a 192k output/fun_dialogue_aligned_60s.mp3
+          ffmpeg -y -hide_banner -loglevel error -i output/fun_dialogue_compact.wav -codec:a libmp3lame -b:a 192k output/fun_dialogue_compact.mp3
 
-      - name: Upload preview audio
+      - name: Upload revised dialogue
         uses: actions/upload-artifact@v4
         with:
-          name: high-quality-local-tts-preview
+          name: playful-dialogue-local-tts
           path: output/*
           retention-days: 3
