@@ -24,7 +24,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --upgrade pip
-          python -m pip install piper-tts numpy soundfile
+          python -m pip install "piper-tts[zh]" g2pW numpy soundfile
 
       - name: Download two local Mandarin neural voices
         run: |
@@ -33,24 +33,20 @@ jobs:
           wget -q -O models/chaowen/model.onnx.json 'https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx.json?download=true'
           wget -q -O models/xiaoya/model.onnx 'https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/xiao_ya/medium/zh_CN-xiao_ya-medium.onnx?download=true'
           wget -q -O models/xiaoya/model.onnx.json 'https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/xiao_ya/medium/zh_CN-xiao_ya-medium.onnx.json?download=true'
-          ls -lh models/*/*
 
       - name: Synthesize and align first minute
         shell: bash
         run: |
           cat > /tmp/make_preview.py <<'PY'
-          from __future__ import annotations
-          import subprocess
           from pathlib import Path
+          import subprocess
           import numpy as np
           import soundfile as sf
 
           SR = 44100
           TOTAL = 60.0
-          OUT = Path('output')
-          OUT.mkdir(exist_ok=True)
-          TMP = Path('/tmp/tts-lines')
-          TMP.mkdir(exist_ok=True)
+          OUT = Path('output'); OUT.mkdir(exist_ok=True)
+          TMP = Path('/tmp/tts-lines'); TMP.mkdir(exist_ok=True)
 
           lines = [
               (5.15, 8.55, '阿蓝', '城门开着。街上，没人。'),
@@ -70,80 +66,51 @@ jobs:
           ]
 
           cfg = {
-              '阿蓝': {
-                  'model': 'models/chaowen/model.onnx',
-                  'config': 'models/chaowen/model.onnx.json',
-                  'length': '1.08', 'noise': '0.52', 'noise_w': '0.72',
-                  'filter': 'highpass=f=75,lowpass=f=7600,equalizer=f=180:t=q:w=1.0:g=1.0,equalizer=f=2800:t=q:w=1.1:g=1.2,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=130,alimiter=limit=0.94'
-              },
-              '团子': {
-                  'model': 'models/xiaoya/model.onnx',
-                  'config': 'models/xiaoya/model.onnx.json',
-                  'length': '0.96', 'noise': '0.60', 'noise_w': '0.78',
-                  'filter': 'highpass=f=105,lowpass=f=8200,equalizer=f=260:t=q:w=1.0:g=-0.8,equalizer=f=3300:t=q:w=1.1:g=1.2,acompressor=threshold=-20dB:ratio=2.0:attack=8:release=120,alimiter=limit=0.94'
-              },
+              '阿蓝': dict(model='models/chaowen/model.onnx', config='models/chaowen/model.onnx.json', length='1.08', noise='0.52', noise_w='0.72', filt='highpass=f=75,lowpass=f=7600,equalizer=f=180:t=q:w=1.0:g=1.0,equalizer=f=2800:t=q:w=1.1:g=1.2,acompressor=threshold=-20dB:ratio=2.2:attack=8:release=130,alimiter=limit=0.94'),
+              '团子': dict(model='models/xiaoya/model.onnx', config='models/xiaoya/model.onnx.json', length='0.96', noise='0.60', noise_w='0.78', filt='highpass=f=105,lowpass=f=8200,equalizer=f=260:t=q:w=1.0:g=-0.8,equalizer=f=3300:t=q:w=1.1:g=1.2,acompressor=threshold=-20dB:ratio=2.0:attack=8:release=120,alimiter=limit=0.94'),
           }
 
-          def run(cmd, *, input_text=None):
-              subprocess.run(cmd, input=None if input_text is None else input_text.encode('utf-8'), check=True)
+          def run(cmd, text=None):
+              subprocess.run(cmd, input=None if text is None else text.encode('utf-8'), check=True)
 
-          def read_mono(path: Path):
+          def mono44(path):
               y, sr = sf.read(path, dtype='float32', always_2d=False)
-              if y.ndim == 2:
-                  y = y.mean(axis=1)
+              if y.ndim == 2: y = y.mean(axis=1)
               if sr != SR:
-                  dst = path.with_name(path.stem + '_44k.wav')
+                  dst = Path(path).with_name(Path(path).stem + '_44k.wav')
                   run(['ffmpeg','-y','-hide_banner','-loglevel','error','-i',str(path),'-ar',str(SR),'-ac','1',str(dst)])
-                  y, sr = sf.read(dst, dtype='float32', always_2d=False)
+                  y, _ = sf.read(dst, dtype='float32', always_2d=False)
               return np.asarray(y, dtype=np.float32)
 
-          def fit_to_slot(src: Path, seconds: float, idx: int):
-              y = read_mono(src)
-              max_n = int(max(0.3, seconds) * SR)
-              if len(y) <= max_n:
-                  return y
-              ratio = len(y) / max_n
-              filters = []
-              while ratio > 2.0:
-                  filters.append('atempo=2.0')
-                  ratio /= 2.0
-              filters.append(f'atempo={ratio:.6f}')
-              out = TMP / f'fit_{idx:02d}.wav'
-              run(['ffmpeg','-y','-hide_banner','-loglevel','error','-i',str(src),'-af',','.join(filters),'-ar',str(SR),'-ac','1',str(out)])
-              return read_mono(out)[:max_n]
+          def fit(src, seconds, idx):
+              y = mono44(src); max_n = int(max(0.3, seconds) * SR)
+              if len(y) <= max_n: return y
+              ratio = len(y) / max_n; fs = []
+              while ratio > 2.0: fs.append('atempo=2.0'); ratio /= 2.0
+              fs.append(f'atempo={ratio:.6f}')
+              dst = TMP / f'fit_{idx:02d}.wav'
+              run(['ffmpeg','-y','-hide_banner','-loglevel','error','-i',str(src),'-af',','.join(fs),'-ar',str(SR),'-ac','1',str(dst)])
+              return mono44(dst)[:max_n]
 
           timeline = np.zeros(int(TOTAL * SR), dtype=np.float32)
-          compact_parts = []
+          compact = []
           for i, (start, end, speaker, text) in enumerate(lines):
-              c = cfg[speaker]
-              raw = TMP / f'raw_{i:02d}.wav'
-              clean = TMP / f'clean_{i:02d}.wav'
-              run([
-                  'piper','--model',c['model'],'--config',c['config'],
-                  '--output_file',str(raw),'--length_scale',c['length'],
-                  '--noise_scale',c['noise'],'--noise_w',c['noise_w']
-              ], input_text=text + '\n')
-              run(['ffmpeg','-y','-hide_banner','-loglevel','error','-i',str(raw),'-af',c['filter'],'-ar',str(SR),'-ac','1',str(clean)])
-              y = fit_to_slot(clean, (end-start)-0.18, i)
-              fade = min(int(0.035*SR), len(y)//3)
+              c = cfg[speaker]; raw = TMP/f'raw_{i:02d}.wav'; clean = TMP/f'clean_{i:02d}.wav'
+              run(['piper','--model',c['model'],'--config',c['config'],'--output_file',str(raw),'--length_scale',c['length'],'--noise_scale',c['noise'],'--noise_w',c['noise_w']], text+'\n')
+              run(['ffmpeg','-y','-hide_banner','-loglevel','error','-i',str(raw),'-af',c['filt'],'-ar',str(SR),'-ac','1',str(clean)])
+              y = fit(clean, end-start-0.18, i)
+              fade = min(int(.035*SR), len(y)//3)
               if fade:
                   y[:fade] *= np.linspace(0,1,fade,dtype=np.float32)
                   y[-fade:] *= np.linspace(1,0,fade,dtype=np.float32)
-              offset = int((start+0.08)*SR)
-              room = min(len(y), len(timeline)-offset)
-              timeline[offset:offset+room] += y[:room]
-              compact_parts.extend([y, np.zeros(int(0.32*SR), dtype=np.float32)])
+              pos = int((start+.08)*SR); n = min(len(y), len(timeline)-pos)
+              timeline[pos:pos+n] += y[:n]
+              compact += [y, np.zeros(int(.32*SR), dtype=np.float32)]
 
-          peak = float(np.max(np.abs(timeline)))
-          if peak > 0.93:
-              timeline *= 0.93/peak
-          sf.write(OUT/'aligned_voice_60s.wav', timeline, SR, subtype='PCM_16')
-
-          compact = np.concatenate(compact_parts) if compact_parts else np.zeros(1, dtype=np.float32)
-          peak = float(np.max(np.abs(compact)))
-          if peak > 0.93:
-              compact *= 0.93/peak
-          sf.write(OUT/'compact_voice_audition.wav', compact, SR, subtype='PCM_16')
+          for name, audio in [('aligned_voice_60s', timeline), ('compact_voice_audition', np.concatenate(compact))]:
+              peak = float(np.max(np.abs(audio)))
+              if peak > .93: audio *= .93/peak
+              sf.write(OUT/f'{name}.wav', audio, SR, subtype='PCM_16')
           PY
           python /tmp/make_preview.py
           ffmpeg -y -hide_banner -loglevel error -i output/aligned_voice_60s.wav -codec:a libmp3lame -b:a 192k output/aligned_voice_60s.mp3
